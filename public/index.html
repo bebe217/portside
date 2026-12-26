@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>지금 떠 있는 포트</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 12 16 3l13 9v17H3z' fill='%23004ea2'/%3E%3C/svg%3E">
+<style>
+/* Ports are addresses, so they are drawn like Korean building-number plates. */
+:root {
+  color-scheme: light dark;
+  --ground: #e6ebee; --surface: #f8fafb; --ink: #14232e; --muted: #536570; --line: #cbd5db;
+  --plate: #004ea2; --plate-hover: #003b7c; --warn: #8f3d00; --warn-ground: #ffe5c7; --live: #167348; --danger: #b3261e; --danger-hover: #8c1d17;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #17232c; --surface: #20303b; --ink: #edf3f6; --muted: #a5b6c1; --line: #3a4d5a;
+    --plate: #1c64b8; --plate-hover: #2b78d1; --warn: #ffc78a; --warn-ground: #4c3520; --live: #6fd3a0;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.5 "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; word-break: keep-all; }
+header, main { max-width: 1240px; margin: auto; padding-inline: 28px; }
+header { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 28px; padding-block: 32px 24px; }
+h1 { margin: 0; font-size: 28px; line-height: 1.2; letter-spacing: -.03em; }
+#state { margin: 0; color: var(--muted); flex: 1; }
+#state.bad { color: var(--warn); font-weight: 600; }
+input { width: 270px; max-width: 100%; padding: 9px 12px; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--muted); border-radius: 4px; }
+main { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(290px, 1fr); gap: 36px; padding-bottom: 56px; align-items: start; }
+h2 { font-size: 18px; margin: 0 0 12px; }
+h3 { font-size: 20px; letter-spacing: -.02em; margin: 0; }
+.project { background: var(--surface); padding: 20px 22px 6px; margin-bottom: 16px; border-radius: 4px; }
+.project-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding-bottom: 14px; }
+.path { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+ul { list-style: none; margin: 0; padding: 0; }
+.server { display: grid; grid-template-columns: 116px minmax(0, 1fr) auto 58px; gap: 18px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
+.plate { display: grid; place-items: end center; height: 70px; padding-bottom: 7px; color: #fff; background: var(--plate); clip-path: polygon(0 25%, 50% 0, 100% 25%, 100% 100%, 0 100%); font: 700 32px/1 "DIN Alternate", "Helvetica Neue", sans-serif; font-variant-numeric: tabular-nums; text-decoration: none; }
+.plate:hover { background: var(--plate-hover); }
+/* The plate is clipped, so its focus ring is drawn on the row's link wrapper. */
+.plate-wrap { border-radius: 4px; }
+.plate-wrap:focus-within:has(:focus-visible), input:focus-visible, summary:focus-visible, .port:focus-visible { outline: 3px solid var(--plate); outline-offset: 3px; }
+.plate:focus-visible { outline: none; }
+.where { font-weight: 700; overflow-wrap: anywhere; }
+.facts { text-align: right; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.note { display: inline-block; margin-top: 5px; padding: 2px 8px; font-size: 13px; color: var(--warn); background: var(--warn-ground); border-radius: 3px; }
+.side section { margin-bottom: 36px; }
+.item { padding: 11px 0; border-top: 1px solid var(--line); }
+.item-top { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
+.item-top strong { overflow-wrap: anywhere; }
+.status { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.status.live { color: var(--live); font-weight: 700; }
+.status.trouble { color: var(--warn); font-weight: 700; }
+.port { color: var(--plate); font-weight: 700; }
+@media (prefers-color-scheme: dark) { .port { color: #8fc1ff; } }
+.number { font: 700 18px/1.3 "DIN Alternate", "Helvetica Neue", sans-serif; }
+input::placeholder { color: var(--muted); opacity: 1; }
+button { font: inherit; font-size: 14px; padding: 6px 13px; color: var(--ink); background: transparent; border: 1px solid var(--muted); border-radius: 4px; cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { background: var(--ground); }
+button:disabled { opacity: .6; cursor: default; }
+button:focus-visible { outline: 3px solid var(--plate); outline-offset: 3px; }
+button.stop:hover, #confirm { color: #fff; background: var(--danger); border-color: var(--danger); }
+#confirm:hover:not(:disabled) { color: #fff; background: var(--danger-hover); }
+.item .stop { margin-top: 8px; }
+dialog { width: min(440px, calc(100vw - 32px)); padding: 24px; color: var(--ink); background: var(--surface); border: 0; border-radius: 4px; }
+dialog::backdrop { background: rgb(10 20 28 / .55); }
+dialog h2 { font-size: 20px; }
+dialog p { margin: 0 0 8px; overflow-wrap: anywhere; }
+#stop-error { color: var(--warn); font-weight: 600; }
+.actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+summary { cursor: pointer; padding: 8px 0; color: var(--muted); }
+.empty { color: var(--muted); margin: 0; padding: 14px 0; border-top: 1px solid var(--line); }
+@media (max-width: 820px) { main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) {
+  header, main { padding-inline: 16px; }
+  .project { padding-inline: 16px; }
+  .server { grid-template-columns: 92px minmax(0, 1fr); gap: 4px 14px; }
+  .plate { height: 60px; font-size: 26px; }
+  .plate-wrap { grid-row: 1 / 4; }
+  .facts { text-align: left; white-space: normal; align-self: start; }
+  .server .stop { grid-column: 2; justify-self: start; margin-top: 6px; }
+  .facts div { display: inline; margin-right: 8px; }
+  #state { flex-basis: 100%; }
+  input { width: 100%; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>지금 떠 있는 포트</h1>
+  <p id="state" role="status">불러오는 중이에요.</p>
+  <input id="search" type="search" aria-label="포트, 프로젝트, 컨테이너 찾기" placeholder="포트, 프로젝트, 컨테이너 찾기">
+</header>
+<main>
+  <section aria-labelledby="projects-title"><h2 id="projects-title">프로젝트</h2><div id="projects"></div></section>
+  <div class="side">
+    <section aria-labelledby="docker-title"><h2 id="docker-title">도커 컨테이너</h2><div id="docker"></div></section>
+    <section aria-labelledby="apps-title"><h2 id="apps-title">앱과 시스템</h2><div id="apps"></div></section>
+  </div>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <h2 id="dialog-title"></h2>
+  <div id="dialog-body"></div>
+  <p id="stop-error" role="alert"></p>
+  <div class="actions"><button id="cancel" type="button" autofocus>취소</button><button id="confirm" type="button">끄기</button></div>
+</dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+let data = null;
+let stoppedOpen = false;
+
+function since(seconds) {
+  if (seconds == null) return '';
+  if (seconds < 60) return '방금 켜짐';
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}분째`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}시간째`;
+  return `${Math.floor(seconds / 86400)}일째`;
+}
+const memory = (bytes) => bytes == null ? '' : `메모리 ${Math.round(bytes / 1048576)}MB`;
+const isStopped = (c) => c.state === 'exited' || c.state === 'created';
+const matches = (query, ...values) => values.join(' ').toLowerCase().includes(query);
+const exposedNote = '<div><span class="note">같은 네트워크의 다른 기기에서도 접속할 수 있어요</span></div>';
+
+// Writing only on change keeps focus and text selection intact between refreshes.
+function paint(element, html) {
+  if (element.dataset.html === html) return;
+  const focused = element.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+  element.innerHTML = html;
+  element.dataset.html = html;
+  if (focused) element.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+}
+
+function serverRow(p) {
+  const where = p.self ? '이 대시보드' : p.orphan ? '소스가 없는 폴더' : p.branch ?? p.name;
+  return `<li class="server">
+    <div class="plate-wrap"><a class="plate" data-key="s${p.pid}-${p.port}" href="http://localhost:${p.port}" target="_blank" rel="noreferrer" aria-label="${p.port}번 포트 열기">${p.port}</a></div>
+    <div><div class="where">${esc(where)}</div><div class="path">${esc(p.dir)}</div>
+      ${p.orphan ? '<div><span class="note">폴더는 지워졌는데 서버만 남아 있는 것 같아요</span></div>' : ''}${p.exposed ? exposedNote : ''}</div>
+    <div class="facts" title="${esc(p.command)}"><div>${esc(p.command.split(' ')[0].split('/').pop())}, PID ${p.pid}</div><div>${since(p.uptime)}</div><div>${memory(p.memory)}</div></div>
+    ${p.self ? '' : `<button class="stop" type="button" data-key="x${p.pid}-${p.port}" data-stop="server" data-pid="${p.pid}" data-port="${p.port}" aria-label="${p.port}번 서버 끄기">끄기</button>`}
+  </li>`;
+}
+
+function containerRow(c) {
+  const live = c.state === 'running';
+  const trouble = c.state === 'restarting' || c.state === 'dead' || /unhealthy/.test(c.status);
+  const label = trouble ? (c.state === 'restarting' ? '재시작 반복 중' : '문제 있음') : ({ running: '실행 중', paused: '일시 정지', created: '시작 전', exited: '꺼짐' })[c.state] ?? c.state;
+  const ports = c.ports.map((p) => p.protocol === 'tcp'
+    ? `<a class="port number" data-key="d${c.id}-${p.port}" href="http://localhost:${p.port}" target="_blank" rel="noreferrer">${p.port}</a> <span class="path">컨테이너 안에서는 ${p.target}</span>`
+    : `<span class="number">${p.port}</span> <span class="path">${esc(p.protocol)}, 컨테이너 안에서는 ${p.target}</span>`);
+  return `<li class="item"><div class="item-top"><strong>${esc(c.service ?? c.name)}</strong><span class="status ${trouble ? 'trouble' : live ? 'live' : ''}">${esc(label)}</span></div>
+    <div class="path">${esc([c.compose, c.image].filter(Boolean).join(', '))}</div><div class="path">${esc(c.status)}</div>${ports.map((p) => `<div>${p}</div>`).join('')}
+    ${isStopped(c) ? '' : `<button class="stop" type="button" data-key="x${c.id}" data-stop="container" data-id="${c.id}" aria-label="${esc(c.name)} 컨테이너 끄기">끄기</button>`}</li>`;
+}
+
+function render() {
+  if (!data) return;
+  const query = $('search').value.trim().toLowerCase();
+  const none = (text) => `<p class="empty">${query ? '찾는 이름이나 번호와 맞는 항목이 없어요.' : text}</p>`;
+
+  const projects = data.projects.map((g) => ({ ...g, ports: g.ports.filter((p) => matches(query, g.name, p.port, p.dir, p.branch, p.command, p.pid)) })).filter((g) => g.ports.length);
+  paint($('projects'), projects.map((g) => `<article class="project"><div class="project-head"><h3>${esc(g.name)}</h3><span class="path">${esc(g.root)}</span></div><ul>${g.ports.map(serverRow).join('')}</ul></article>`).join('')
+    || none('프로젝트에서 띄운 서버가 없어요. 개발 서버를 켜면 자동으로 나타나요.'));
+
+  const containers = data.docker.containers.filter((c) => matches(query, c.name, c.image, c.compose, c.service, c.state, ...c.ports.map((p) => p.port)))
+    .sort((a, b) => (a.compose ?? '').localeCompare(b.compose ?? '') || a.name.localeCompare(b.name));
+  const active = containers.filter((c) => !isStopped(c));
+  const stopped = containers.filter(isStopped);
+  paint($('docker'), data.docker.error ? `<p class="empty">${esc(data.docker.error)}</p>`
+    : (active.length ? `<ul>${active.map(containerRow).join('')}</ul>` : query && stopped.length ? '' : none('실행 중인 컨테이너가 없어요.'))
+      + (stopped.length ? `<details ${stoppedOpen || query ? 'open' : ''}><summary data-key="stopped">꺼진 컨테이너 ${stopped.length}개</summary><ul>${stopped.map(containerRow).join('')}</ul></details>` : ''));
+
+  const apps = new Map();
+  for (const a of data.apps.filter((a) => matches(query, a.appName, a.port, a.pid))) {
+    const entry = apps.get(a.appName) ?? { ports: [], exposed: false };
+    entry.ports.push(a.port);
+    entry.exposed ||= a.exposed;
+    apps.set(a.appName, entry);
+  }
+  paint($('apps'), apps.size ? `<ul>${[...apps].map(([name, a]) => `<li class="item"><div class="item-top"><strong>${esc(name)}</strong><span class="number">${a.ports.join(', ')}</span></div>${a.exposed ? '<div class="path">같은 네트워크에 열려 있어요</div>' : ''}</li>`).join('')}</ul>` : none('포트를 쓰는 앱이 없어요.'));
+}
+
+async function refresh() {
+  if (!document.hidden) {
+    try {
+      const response = await fetch('/api/status', { signal: AbortSignal.timeout(12000) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error);
+      data = body;
+      render();
+      const servers = data.projects.reduce((n, g) => n + g.ports.length, 0);
+      const running = data.docker.containers.filter((c) => c.state === 'running').length;
+      const text = `프로젝트 서버 ${servers}개, ${data.docker.error ? '도커 연결 안 됨' : `실행 중인 컨테이너 ${running}개`}`;
+      if ($('state').textContent !== text) $('state').textContent = text;
+      $('state').className = '';
+    } catch (error) {
+      $('state').textContent = error instanceof TypeError || error.name === 'TimeoutError'
+        ? '대시보드 서버와 연결이 끊겼어요. 터미널에서 npm start로 다시 켜 주세요.' : error.message;
+      $('state').className = 'bad';
+    }
+  }
+}
+let request = null;
+let stopping = false;
+function askToStop(button) {
+  const { stop: kind, pid, port, id } = button.dataset;
+  let title, lines;
+  if (kind === 'server') {
+    const all = data.projects.flatMap((g) => g.ports.map((p) => ({ ...p, project: g.name })));
+    const p = all.find((p) => p.pid === Number(pid) && p.port === Number(port));
+    if (!p) return;
+    const others = [...all, ...data.apps].filter((o) => o.pid === p.pid && o.port !== p.port).map((o) => o.port);
+    request = { kind, pid: p.pid, port: p.port, dir: p.dir };
+    title = `${p.port}번 서버를 끌까요?`;
+    lines = [[p.project, p.branch].filter(Boolean).join(', '), p.dir];
+    if (others.length) lines.push(`같은 프로세스가 쓰는 ${others.join(', ')}번 포트도 함께 꺼져요.`);
+  } else {
+    const c = data.docker.containers.find((c) => c.id === id);
+    if (!c) return;
+    request = { kind, id: c.id };
+    title = `${c.name} 컨테이너를 끌까요?`;
+    lines = [c.image, '컨테이너는 지워지지 않고 꺼지기만 해요. 자동 삭제(--rm)로 만든 컨테이너는 꺼지면서 지워져요.'];
+  }
+  $('dialog-title').textContent = title;
+  $('dialog-body').innerHTML = lines.map((line) => `<p>${esc(line)}</p>`).join('');
+  $('stop-error').textContent = '';
+  $('dialog').showModal();
+}
+function setStopping(value) {
+  stopping = value;
+  $('confirm').disabled = $('cancel').disabled = value;
+  $('confirm').textContent = value ? '끄는 중' : '끄기';
+}
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-stop]');
+  if (button) askToStop(button);
+});
+$('cancel').addEventListener('click', () => $('dialog').close());
+$('dialog').addEventListener('cancel', (event) => { if (stopping) event.preventDefault(); });
+$('confirm').addEventListener('click', async () => {
+  $('stop-error').textContent = '';
+  setStopping(true);
+  try {
+    const response = await fetch('/api/stop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request) });
+    if (!response.ok) throw new Error((await response.json()).error);
+    await refresh();
+    $('dialog').close();
+  } catch (error) {
+    $('stop-error').textContent = error instanceof TypeError ? '대시보드 서버와 연결이 끊겨서 끄지 못했어요.' : error.message;
+  } finally {
+    setStopping(false);
+  }
+});
+async function loop() { await refresh(); setTimeout(loop, 3000); }
+$('search').addEventListener('input', render);
+$('docker').addEventListener('toggle', (event) => { if (!$('search').value.trim()) stoppedOpen = event.target.open; }, true);
+document.addEventListener('visibilitychange', refresh);
+loop();
+</script>
+</body>
+</html>
