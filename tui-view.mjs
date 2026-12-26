@@ -38,6 +38,23 @@ export function fit(text, width, align = 'left') {
   return align === 'right' ? padding + result : result + padding;
 }
 
+/** Breaks plain text into lines of at most `width` columns, at spaces or slashes where possible. */
+export function wrap(text, width) {
+  const lines = [];
+  let line = '';
+  for (const word of clean(text).match(/[^ /]*[ /]?/g).filter(Boolean)) {
+    if (textWidth(line + word.trimEnd()) <= width) { line += word; continue; }
+    if (line) lines.push(line.trimEnd());
+    line = '';
+    for (const char of word) {
+      if (textWidth(line + char) > width) { lines.push(line); line = ''; }
+      line += char;
+    }
+  }
+  if (line.trimEnd() || !lines.length) lines.push(line.trimEnd());
+  return lines;
+}
+
 export function since(seconds) {
   if (seconds == null) return '';
   if (seconds < 60) return '방금 켜짐';
@@ -168,6 +185,27 @@ export function itemLine(item, width, selected) {
   if (selected) return inverse(fit(`  ${dot} ${port}${name}${place}${facts} `, width));
   const paintDot = { ok: green, warn: yellow, off: dim }[item.level];
   return `  ${paintDot(dot)} ${item.url ? blue(port) : port}${item.level === 'warn' ? yellow(name) : name}${dim(place + facts)} `;
+}
+
+/** Everything about one item, for the pane beside the list. */
+export function detailPane(item, width) {
+  if (!item) return [];
+  const known = item.details.map(([, value]) => value);
+  const meta = [item.place, ...item.facts].filter((value) => value && !known.includes(value)).join(', ');
+  const lines = wrap(item.name, width).map(bold);
+  if (meta) lines.push(...wrap(meta, width).map(dim));
+  for (const [label, value] of [...(item.url ? [['주소', item.url]] : []), ...item.details]) {
+    lines.push('', dim(label), ...wrap(value, width).map((line) => (label === '주의' ? yellow(line) : line)));
+  }
+  return lines;
+}
+
+/** Puts the pane to the right of the list, padding coloured lines by their visible width. */
+export function beside(left, right, leftWidth) {
+  return left.map((line, i) => {
+    const visible = textWidth(line.replace(/\x1b\[[0-9;]*m/g, ''));
+    return `${line}${' '.repeat(Math.max(0, leftWidth - visible))} ${dim('│')} ${right[i] ?? ''}`;
+  });
 }
 
 /** Lays the sections out as lines and reports where the selected item landed. */

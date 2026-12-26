@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { emitKeypressEvents } from 'node:readline';
 import { collect } from './collect.mjs';
 import { stop } from './stop.mjs';
-import { bold, buildSections, clean, dim, fit, inverse, layout, summary, textWidth } from './tui-view.mjs';
+import { beside, bold, buildSections, clean, detailPane, dim, fit, inverse, layout, summary, textWidth } from './tui-view.mjs';
 
 const { stdin, stdout } = process;
 
@@ -16,29 +16,41 @@ if (!stdin.isTTY || !stdout.isTTY) {
 
 // The same physical keys while the Korean input source is on.
 const HANGUL_KEYS = { ㅂ: 'q', ㅓ: 'j', ㅏ: 'k', ㅐ: 'o', ㅇ: 'd', ㅌ: 'x', ㄱ: 'r', ㅛ: 'y' };
-const HELP = '↑↓ 이동   Enter 열기   d 자세히   x 끄기   / 찾기   q 나가기';
+const HELP = '↑↓ 이동   Enter 열기   d 상세   x 끄기   / 찾기   q 나가기';
 
-const state = { data: null, selected: null, expanded: false, search: '', mode: 'list', target: null, message: '', offset: 0 };
+const state = { data: null, selected: null, pane: true, expanded: false, search: '', mode: 'list', target: null, message: '', offset: 0 };
 let messageTimer;
 let refreshTimer;
 
+// Wide windows show details beside the list; narrow ones unfold them under the item.
+const PANE_MIN_WIDTH = 90;
+const screenWidth = () => Math.max(30, stdout.columns ?? 80);
 const currentSections = () => (state.data ? buildSections(state.data, state.search) : []);
 const currentItems = () => currentSections().flatMap((section) => section.items);
 
 function draw() {
-  const width = Math.max(30, stdout.columns ?? 80);
+  const width = screenWidth();
   const height = Math.max(6, stdout.rows ?? 24);
   const sections = currentSections();
-  const { lines, from, to } = layout(sections, { width, selected: state.selected, expanded: state.expanded });
+  const wide = width >= PANE_MIN_WIDTH;
+  const paneWidth = wide && state.pane && state.data ? Math.min(56, Math.floor(width * 0.38)) : 0;
+  const listWidth = paneWidth ? width - paneWidth - 3 : width;
+  const { lines, from, to } = layout(sections, { width: listWidth, selected: state.selected, expanded: !wide && state.expanded });
   if (!state.data) lines.push(state.message ? '' : '불러오는 중이에요.');
-  else if (!sections.length) lines.push(dim(fit('찾는 이름이나 번호와 맞는 항목이 없어요.', width)));
+  else if (!sections.length) lines.push(dim(fit('찾는 이름이나 번호와 맞는 항목이 없어요.', listWidth)));
 
   const room = height - 4;
   if (to >= state.offset + room) state.offset = to - room + 1;
   if (from < state.offset) state.offset = from;
   state.offset = Math.max(0, Math.min(state.offset, lines.length - room));
-  const body = lines.slice(state.offset, state.offset + room);
+  let body = lines.slice(state.offset, state.offset + room);
   while (body.length < room) body.push('');
+  if (paneWidth) {
+    const item = sections.flatMap((section) => section.items).find((candidate) => candidate.key === state.selected);
+    let pane = detailPane(item, paneWidth);
+    if (pane.length > room) pane = pane.filter(Boolean); // Short windows drop the spacing first.
+    body = beside(body, pane, listWidth);
+  }
 
   const title = '지금 떠 있는 포트';
   const header = bold(title) + dim(fit(state.data ? `   ${summary(state.data)}` : '', width - textWidth(title)));
@@ -142,7 +154,10 @@ function onKey(text, key = {}) {
   else if (key.name === 'home') move(-Infinity);
   else if (key.name === 'end') move(Infinity);
   else if (key.name === 'return' || key.name === 'enter' || letter === 'o') return openItem(item);
-  else if (letter === 'd') state.expanded = !state.expanded;
+  else if (letter === 'd') {
+    if (screenWidth() >= PANE_MIN_WIDTH) state.pane = !state.pane;
+    else state.expanded = !state.expanded;
+  }
   else if (letter === 'r') return void refresh();
   else if (letter === '/') state.mode = 'search';
   else if (key.name === 'escape') setSearch('');

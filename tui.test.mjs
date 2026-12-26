@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSections, fit, layout, textWidth } from './tui-view.mjs';
+import { beside, buildSections, detailPane, fit, layout, textWidth, wrap } from './tui-view.mjs';
 
 const server = (over) => ({ pid: 10, port: 3000, command: 'node server.js', dir: '~/shop', sub: '', branch: 'main', worktree: false, orphan: false, exposed: false, uptime: 90, memory: 1048576, ...over });
 const data = {
@@ -33,6 +33,27 @@ test('orders items and only offers stopping where it is allowed', () => {
 test('filters by search text', () => {
   assert.deepEqual(buildSections(data, 'postgres').map((s) => s.items.map((i) => i.name)), [['db']]);
   assert.deepEqual(buildSections(data, 'nothing-here'), []);
+});
+
+test('wraps long values without losing text', () => {
+  const path = '~/shop/.claude/worktrees/add-checkout-flow-1a2b3c';
+  for (const width of [2, 7, 20, 60]) {
+    const lines = wrap(path, width);
+    assert.equal(lines.join(''), path);
+    assert.ok(lines.every((line) => textWidth(line) <= width));
+  }
+  assert.deepEqual(wrap('서버만 남아 있어요', 11), ['서버만 남아', '있어요']);
+});
+
+test('keeps the pane aligned beside the list', () => {
+  const sections = buildSections(data);
+  const { lines } = layout(sections, { width: 50, selected: 's10-3000' });
+  const pane = detailPane(sections[0].items[0], 30);
+  assert.ok(pane.map(plain).includes('http://localhost:3000'));
+  for (const line of beside(lines, pane, 50)) {
+    assert.equal(textWidth(plain(line).split('│')[0]), 51);
+    assert.ok(textWidth(plain(line)) <= 83);
+  }
 });
 
 test('no line is wider than the terminal', () => {
