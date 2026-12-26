@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isDesktopApp, parseContainerPorts, parseElapsed, parseListeners } from './collect.mjs';
+import { isDesktopApp, parseContainerPorts, parseElapsed, parseListeners } from '../src/collect.mjs';
 
 test('merges IPv4 and IPv6 listeners and detects exposure', () => {
   const rows = parseListeners('p10\ncnode\nf1\nn127.0.0.1:3000\nf2\nn[::1]:3000\np11\ncCode\\x20Helper\nf3\nn*:5000\n');

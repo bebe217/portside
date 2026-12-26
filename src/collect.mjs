@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { findProject } from './project.mjs';
 
 const HOME = homedir();
 const ENV = {
@@ -45,6 +45,28 @@ export function parseElapsed(text) {
   return Number(days) * 86400 + clock.split(':').reduce((total, part) => total * 60 + Number(part), 0);
 }
 
+/** Maps each pid in `lsof -d cwd -Fpn` output to its working folder. */
+function parseFolders(text) {
+  const folders = new Map();
+  let pid = 0;
+  for (const line of text.split('\n')) {
+    if (line[0] === 'p') pid = Number(line.slice(1));
+    else if (line[0] === 'n') folders.set(pid, line.slice(1));
+  }
+  return folders;
+}
+
+/** Maps each pid in `ps -o pid=,etime=,rss=,command=` output to its details. */
+function parseProcesses(text) {
+  const processes = new Map();
+  for (const line of text.split('\n')) {
+    const match = line.match(/^\s*(\d+)\s+(\S+)\s+(\d+)\s+(.*?)\s*$/);
+    if (match) processes.set(Number(match[1]), { uptime: parseElapsed(match[2]), memory: Number(match[3]) * 1024, command: match[4] });
+  }
+  return processes;
+}
+
+/** Parses the Ports column of `docker ps`, merging IPv4 and IPv6 and expanding ranges. */
 export function parseContainerPorts(text) {
   const ports = new Map();
   for (const part of text.split(', ')) {
@@ -68,45 +90,7 @@ export function isDesktopApp(command) {
   return /\.app\/Contents\//.test(command) || /^\/(System|usr\/libexec|usr\/sbin)\//.test(command);
 }
 
-const exists = (file) => stat(file).then(() => true, () => false);
-const read = (file) => readFile(file, 'utf8').then((text) => text.trim(), () => null);
 const shorten = (dir) => (dir === HOME || dir.startsWith(`${HOME}/`) ? `~${dir.slice(HOME.length)}` : dir);
-
-async function readBranch(gitDir) {
-  const head = await read(path.join(gitDir, 'HEAD'));
-  if (!head) return null;
-  return head.startsWith('ref: refs/heads/') ? head.slice(16) : `커밋 ${head.slice(0, 7)}`;
-}
-
-/** Finds the project a folder belongs to. Worktrees resolve to their main repository. */
-export async function findProject(cwd) {
-  if (!cwd || cwd === '/' || cwd === HOME) return null;
-  let nearestPackage = null;
-  for (let dir = cwd; dir !== HOME && dir !== path.dirname(dir); dir = path.dirname(dir)) {
-    const dotGit = path.join(dir, '.git');
-    const info = await stat(dotGit).catch(() => null);
-    if (info?.isDirectory()) return { root: dir, dir: cwd, sub: path.relative(dir, cwd), branch: await readBranch(dotGit), worktree: false };
-    if (info?.isFile()) {
-      const pointer = (await read(dotGit))?.match(/^gitdir: (.+)$/m)?.[1];
-      if (pointer) {
-        const gitDir = path.resolve(dir, pointer);
-        const main = gitDir.match(/^(.*)\/\.git\/worktrees\/[^/]+$/)?.[1];
-        return { root: main ?? dir, dir: cwd, sub: path.relative(dir, cwd), branch: await readBranch(gitDir), worktree: Boolean(main) };
-      }
-    }
-    if (!nearestPackage) {
-      for (const marker of ['package.json', 'pyproject.toml', 'go.mod', 'Cargo.toml', 'docker-compose.yml', 'compose.yaml']) {
-        if (await exists(path.join(dir, marker))) { nearestPackage = dir; break; }
-      }
-    }
-  }
-  if (nearestPackage) return { root: nearestPackage, dir: cwd, sub: path.relative(nearestPackage, cwd), branch: null, worktree: false };
-  if (!cwd.startsWith(`${HOME}/`) || cwd.startsWith(`${HOME}/Library/`)) return null;
-  // A deleted worktree can leave only build output such as .next while its server keeps running.
-  const entries = await readdir(cwd).catch((error) => (error.code === 'ENOENT' ? [] : null));
-  const orphan = entries !== null && entries.every((name) => name.startsWith('.'));
-  return { root: cwd, dir: cwd, sub: '', branch: null, worktree: false, orphan };
-}
 
 async function collectListeners() {
   const listed = await run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn']);
@@ -122,17 +106,8 @@ async function collectListeners() {
     run('ps', ['-ww', '-o', 'pid=,etime=,rss=,command=', '-p', pids]),
   ]);
 
-  const cwds = new Map();
-  let pid = 0;
-  for (const line of folders.stdout.split('\n')) {
-    if (line[0] === 'p') pid = Number(line.slice(1));
-    if (line[0] === 'n') cwds.set(pid, line.slice(1));
-  }
-  const details = new Map();
-  for (const line of processes.stdout.split('\n')) {
-    const match = line.match(/^\s*(\d+)\s+(\S+)\s+(\d+)\s+(.*?)\s*$/);
-    if (match) details.set(Number(match[1]), { uptime: parseElapsed(match[2]), memory: Number(match[3]) * 1024, command: match[4] });
-  }
+  const cwds = parseFolders(folders.stdout);
+  const details = parseProcesses(processes.stdout);
   return Promise.all(listeners.map(async (listener) => {
     const detail = details.get(listener.pid) ?? { uptime: null, memory: null, command: listener.name };
     const app = isDesktopApp(detail.command);
@@ -164,24 +139,30 @@ async function collectDocker() {
   return { error: null, containers };
 }
 
+/** Files a leftover server under the one known project that has the same folder name. */
+function adoptOrphans(listeners) {
+  const found = listeners.map((listener) => listener.project).filter(Boolean);
+  const roots = [...new Set(found.filter((project) => !project.orphan).map((project) => project.root))];
+  for (const project of found.filter((project) => project.orphan)) {
+    const sameName = roots.filter((root) => path.basename(root) === path.basename(project.root));
+    if (sameName.length === 1) project.root = sameName[0];
+  }
+}
+
 export async function collect() {
   const [listeners, docker] = await Promise.all([collectListeners(), collectDocker()]);
   const published = new Set(docker.containers.flatMap((c) => c.ports.map((p) => p.port)));
-  const knownRoots = [...new Set(listeners.filter((l) => l.project && !l.project.orphan).map((l) => l.project.root))];
-  for (const { project } of listeners) {
-    if (!project?.orphan) continue;
-    const sameName = knownRoots.filter((root) => path.basename(root) === path.basename(project.root));
-    if (sameName.length === 1) project.root = sameName[0];
-  }
+  adoptOrphans(listeners);
   const projects = new Map();
   const apps = [];
   for (const { project, ...listener } of listeners.sort((a, b) => a.port - b.port)) {
     // Docker's own proxy holds published ports; the container list already shows them.
     if (/docker/i.test(listener.name) && published.has(listener.port)) continue;
     if (!project) { apps.push(listener); continue; }
-    const group = projects.get(project.root) ?? { name: path.basename(project.root), root: shorten(project.root), ports: [] };
-    group.ports.push({ ...listener, dir: shorten(project.dir), sub: project.sub, branch: project.branch, worktree: project.worktree, orphan: Boolean(project.orphan) });
-    projects.set(project.root, group);
+    const { root, dir, ...place } = project;
+    const group = projects.get(root) ?? { name: path.basename(root), root: shorten(root), ports: [] };
+    group.ports.push({ ...listener, ...place, dir: shorten(dir) });
+    projects.set(root, group);
   }
   return {
     projects: [...projects.values()].sort((a, b) => a.name.localeCompare(b.name)),

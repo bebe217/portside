@@ -5,7 +5,7 @@
   "bin": { "ports": "cli.mjs" },
   "engines": { "node": ">=20.11" },
   "scripts": {
-    "start": "node server.mjs",
+    "start": "node cli.mjs web",
     "test": "node --test"
   }
 }

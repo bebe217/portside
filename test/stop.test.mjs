@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { collect } from './collect.mjs';
-import { stop } from './stop.mjs';
+import { collect } from '../src/collect.mjs';
+import { stop } from '../src/stop.mjs';
 
 async function startServer(t, extra = '') {
   const child = spawn(process.execPath, ['-e', `${extra};require('http').createServer().listen(0,'127.0.0.1',function(){console.log(this.address().port)})`]);

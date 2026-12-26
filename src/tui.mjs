@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
 import { emitKeypressEvents } from 'node:readline';
 import { collect } from './collect.mjs';
+import { NO_MATCH } from './labels.mjs';
 import { stop } from './stop.mjs';
-import { beside, bold, buildSections, clean, detailPane, dim, fit, inverse, layout, summary, textWidth } from './tui-view.mjs';
+import { bold, clean, dim, fit, inverse, textWidth } from './tui-text.mjs';
+import { beside, buildSections, detailPane, layout, summary } from './tui-view.mjs';
 
 const { stdin, stdout } = process;
 
@@ -37,7 +39,7 @@ function draw() {
   const listWidth = paneWidth ? width - paneWidth - 3 : width;
   const { lines, from, to } = layout(sections, { width: listWidth, selected: state.selected, expanded: !wide && state.expanded });
   if (!state.data) lines.push(state.message ? '' : '불러오는 중이에요.');
-  else if (!sections.length) lines.push(dim(fit('찾는 이름이나 번호와 맞는 항목이 없어요.', listWidth)));
+  else if (!sections.length) lines.push(dim(fit(NO_MATCH, listWidth)));
 
   const room = height - 4;
   if (to >= state.offset + room) state.offset = to - room + 1;

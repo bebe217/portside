@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { beside, buildSections, detailPane, fit, layout, textWidth, wrap } from './tui-view.mjs';
+import { fit, textWidth, visibleWidth, wrap } from '../src/tui-text.mjs';
+import { beside, buildSections, detailPane, layout } from '../src/tui-view.mjs';
 
 const server = (over) => ({ pid: 10, port: 3000, command: 'node server.js', dir: '~/shop', sub: '', branch: 'main', worktree: false, orphan: false, exposed: false, uptime: 90, memory: 1048576, ...over });
 const data = {
@@ -52,13 +53,13 @@ test('keeps the pane aligned beside the list', () => {
   assert.ok(pane.map(plain).includes('http://localhost:3000'));
   for (const line of beside(lines, pane, 50)) {
     assert.equal(textWidth(plain(line).split('│')[0]), 51);
-    assert.ok(textWidth(plain(line)) <= 83);
+    assert.ok(visibleWidth(line) <= 83);
   }
 });
 
 test('no line is wider than the terminal', () => {
   for (const width of [30, 40, 49, 50, 75, 76, 120]) {
     const { lines } = layout(buildSections(data), { width, selected: 's10-3000', expanded: true });
-    for (const line of lines) assert.ok(textWidth(plain(line)) <= width, `${width}: ${plain(line)}`);
+    for (const line of lines) assert.ok(visibleWidth(line) <= width, `${width}: ${plain(line)}`);
   }
 });
