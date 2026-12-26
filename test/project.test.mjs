@@ -6,7 +6,7 @@ import path from 'node:path';
 import { findProject } from '../src/project.mjs';
 
 async function makeTree(t, files) {
-  const base = await mkdtemp(path.join(tmpdir(), 'organizer-'));
+  const base = await mkdtemp(path.join(tmpdir(), 'portside-'));
   t.after(() => rm(base, { recursive: true }));
   for (const [name, text] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(base, name)), { recursive: true });

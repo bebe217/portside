@@ -1,4 +1,4 @@
-# organizer
+# portside
 
 이 컴퓨터에 떠 있는 포트를 프로젝트별로 묶고, 도커 컨테이너와 함께 보여 주는 로컬 대시보드예요.
 
@@ -10,7 +10,7 @@
 npm link
 ```
 
-지우려면 `npm unlink -g organizer`를 실행하세요.
+지우려면 `npm unlink -g portside`를 실행하세요.
 
 ## 웹에서 보기
 
