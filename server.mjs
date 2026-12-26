@@ -52,7 +52,7 @@ const server = createServer(async (req, res) => {
 
 server.on('error', (error) => {
   if (error.code !== 'EADDRINUSE') throw error;
-  console.error(`${PORT}번 포트를 이미 쓰고 있어요. 다른 번호로 실행하세요: PORT=7788 npm start`);
+  console.error(`${PORT}번 포트를 이미 쓰고 있어요. 다른 번호로 실행하세요: PORT=7788 ports web`);
   process.exit(1);
 });
 server.listen(PORT, '127.0.0.1', () => console.log(`http://localhost:${PORT} 에서 볼 수 있어요.`));
