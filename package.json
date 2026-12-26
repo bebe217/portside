@@ -1,6 +1,7 @@
 {
   "name": "portside",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "bin": { "ports": "cli.mjs" },
   "engines": { "node": ">=20.11" },

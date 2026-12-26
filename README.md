@@ -1,130 +1,55 @@
-# portside
+# Portside
 
-로컬에서 열려 있는 포트를 프로젝트별로 묶어 Docker 컨테이너와 함께 보여 주는 macOS용 대시보드입니다. 웹과 터미널(TUI)을 모두 지원합니다.
+See which projects are using your local ports, alongside your Docker containers. Runs in the browser or the terminal. The interface is in Korean.
 
-## 주요 기능
+- Groups servers by project and shows the branch, uptime and memory of each
+- Files Git worktrees under their main repository
+- Stops servers and containers after a confirmation
+- Flags servers still running from a deleted folder, and failing containers
 
-- 포트별 프로젝트, 브랜치, 실행 시간, 메모리 사용량 표시
-- Git 워크트리에서 실행한 서버를 원래 저장소 아래로 통합
-- Docker 컨테이너의 상태와 포트 매핑 표시
-- 프로젝트 서버와 컨테이너 종료
-- 소스가 삭제된 채 실행 중인 서버 감지
+## Install
 
-## 요구 사항
-
-- macOS
-- Node.js 20.11 이상
-- Docker(선택): 컨테이너를 표시할 때 필요
-
-외부 패키지 의존성은 없습니다.
-
-## 설치
-
-저장소 폴더에서 다음 명령을 실행하면 `ports` 명령이 전역으로 등록됩니다.
+Requires macOS and Node.js 20.11 or later. Docker is optional. There are no other dependencies.
 
 ```bash
+git clone https://github.com/bebe217/portside.git
+cd portside
 npm link
 ```
 
-제거할 때는 다음 명령을 실행합니다.
+To uninstall, run `npm unlink -g portside`.
+
+## Usage
 
 ```bash
-npm unlink -g portside
+ports             # terminal view
+ports web         # web dashboard at http://localhost:7777
+ports | grep 3000 # plain list for scripts
 ```
 
-## 사용법
+Set `PORT` to run the dashboard on another port: `PORT=7788 ports web`.
 
-| 명령 | 설명 |
+| Key | Action |
 | --- | --- |
-| `ports` | 터미널 화면 실행 |
-| `ports web` | 웹 대시보드 실행 |
-| `ports help` | 도움말 출력 |
+| `↑` `↓` / `k` `j` | Move |
+| `Enter` / `o` | Open in browser |
+| `d` | Toggle details |
+| `x` | Stop |
+| `/` | Search (`Esc` clears) |
+| `r` | Refresh |
+| `q` | Quit |
 
-### 웹
+## Notes
 
-`ports web`을 실행한 뒤 http://localhost:7777 에 접속합니다. 화면은 3초마다 갱신됩니다.
+- A server belongs to the Git repository it was started in, or else to the nearest folder with a project file such as `package.json`.
+- Servers receive `SIGTERM` and are never force-killed. Containers are stopped with `docker stop`.
+- The dashboard listens on `127.0.0.1` only.
+- Processes owned by other users may not appear.
 
-포트는 `PORT` 환경 변수로 변경합니다.
+## Development
 
-```bash
-PORT=7788 ports web
-```
+Source is in `src/`, the web page in `public/`. Run the tests with `npm test`.
 
-### 터미널
+## License
 
-`ports`는 웹 서버 없이 단독으로 동작합니다.
-
-| 키 | 동작 |
-| --- | --- |
-| `↑` `↓` 또는 `k` `j` | 항목 이동 |
-| `Enter` 또는 `o` | 선택한 포트를 브라우저로 열기 |
-| `d` | 상세 정보 표시 전환 |
-| `x` | 선택한 서버 또는 컨테이너 종료(확인 후 실행) |
-| `/` | 검색(`Esc`로 초기화) |
-| `r` | 즉시 갱신 |
-| `q` | 종료 |
-
-상세 정보는 창 너비가 90칸 이상이면 오른쪽 패널에, 그보다 좁으면 항목 아래에 표시됩니다.
-
-출력을 파이프로 넘기면 목록을 한 번만 출력합니다.
-
-```bash
-ports | grep 3000
-```
-
-## 동작 방식
-
-### 프로젝트 분류
-
-포트를 연 프로세스의 작업 디렉터리에서 상위 디렉터리로 올라가며 다음 순서로 프로젝트를 결정합니다.
-
-1. Git 저장소 안이면 해당 저장소로 분류합니다. 워크트리는 원래 저장소로 분류하고 브랜치 이름으로 구분합니다.
-2. Git 저장소가 아니면 `package.json`, `pyproject.toml` 등 프로젝트 파일이 있는 가장 가까운 디렉터리로 분류합니다.
-3. 둘 다 없으면 작업 디렉터리 자체를 프로젝트로 간주합니다.
-
-데스크톱 앱, macOS 시스템 프로세스, 홈 디렉터리나 루트 디렉터리에서 실행한 프로세스는 "앱과 시스템"으로 분류합니다.
-
-### 확인 필요 항목
-
-다음 항목은 주황색으로 표시하고 "확인 필요" 개수에 포함합니다.
-
-- 작업 디렉터리가 삭제됐거나 `.next`처럼 점으로 시작하는 항목만 남아 있는 서버
-- 재시작을 반복하거나, 비정상 종료됐거나, 상태 점검에 실패한 컨테이너
-
-### 종료
-
-- 서버에는 `SIGTERM`만 보내며 강제 종료하지 않습니다.
-- 컨테이너는 `docker stop`으로 종료합니다. 삭제하지는 않지만, `--rm`으로 생성한 컨테이너는 종료와 함께 삭제됩니다.
-- 앱과 시스템 프로세스는 종료할 수 없습니다.
-
-### 접근 제한
-
-웹 대시보드는 `127.0.0.1`에서만 요청을 받으며, 다른 웹사이트에서 보낸 요청은 거부합니다.
-
-## 제한 사항
-
-다른 사용자나 관리자 권한으로 실행한 프로세스는 표시되지 않을 수 있습니다.
-
-## 개발
-
-| 경로 | 역할 |
-| --- | --- |
-| `cli.mjs` | `ports` 명령 진입점 |
-| `src/collect.mjs` | `lsof`, `ps`, `docker`를 이용한 포트와 컨테이너 정보 수집 |
-| `src/project.mjs` | 작업 디렉터리의 프로젝트 판별 |
-| `src/stop.mjs` | 서버와 컨테이너 종료 |
-| `src/labels.mjs` | 웹과 터미널이 공유하는 이름, 검색, 정렬, 합계 규칙 |
-| `src/server.mjs` | 웹 대시보드 서버 |
-| `src/tui.mjs` | 터미널 화면의 상태와 키 입력 처리 |
-| `src/tui-view.mjs` | 터미널 화면 구성 |
-| `src/tui-text.mjs` | 터미널 색상과 글자 폭 계산 |
-| `public/` | 웹 화면(HTML, CSS, JavaScript) |
-| `test/` | 테스트 |
-
-테스트는 다음 명령으로 실행합니다. 종료 테스트는 임시 서버를 직접 실행해 사용하므로 실행 중인 다른 서버에 영향을 주지 않습니다.
-
-```bash
-npm test
-```
-
-`public/`의 변경 사항은 페이지를 새로 고치면 반영됩니다. `src/`를 변경한 경우에는 `ports web` 또는 `ports`를 다시 실행해야 합니다.
+[MIT](LICENSE)
