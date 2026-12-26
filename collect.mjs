@@ -85,13 +85,13 @@ export async function findProject(cwd) {
   for (let dir = cwd; dir !== HOME && dir !== path.dirname(dir); dir = path.dirname(dir)) {
     const dotGit = path.join(dir, '.git');
     const info = await stat(dotGit).catch(() => null);
-    if (info?.isDirectory()) return { root: dir, dir: cwd, branch: await readBranch(dotGit), worktree: false };
+    if (info?.isDirectory()) return { root: dir, dir: cwd, sub: path.relative(dir, cwd), branch: await readBranch(dotGit), worktree: false };
     if (info?.isFile()) {
       const pointer = (await read(dotGit))?.match(/^gitdir: (.+)$/m)?.[1];
       if (pointer) {
         const gitDir = path.resolve(dir, pointer);
         const main = gitDir.match(/^(.*)\/\.git\/worktrees\/[^/]+$/)?.[1];
-        return { root: main ?? dir, dir: cwd, branch: await readBranch(gitDir), worktree: Boolean(main) };
+        return { root: main ?? dir, dir: cwd, sub: path.relative(dir, cwd), branch: await readBranch(gitDir), worktree: Boolean(main) };
       }
     }
     if (!nearestPackage) {
@@ -100,12 +100,12 @@ export async function findProject(cwd) {
       }
     }
   }
-  if (nearestPackage) return { root: nearestPackage, dir: cwd, branch: null, worktree: false };
+  if (nearestPackage) return { root: nearestPackage, dir: cwd, sub: path.relative(nearestPackage, cwd), branch: null, worktree: false };
   if (!cwd.startsWith(`${HOME}/`) || cwd.startsWith(`${HOME}/Library/`)) return null;
   // A deleted worktree can leave only build output such as .next while its server keeps running.
   const entries = await readdir(cwd).catch((error) => (error.code === 'ENOENT' ? [] : null));
   const orphan = entries !== null && entries.every((name) => name.startsWith('.'));
-  return { root: cwd, dir: cwd, branch: null, worktree: false, orphan };
+  return { root: cwd, dir: cwd, sub: '', branch: null, worktree: false, orphan };
 }
 
 async function collectListeners() {
@@ -180,7 +180,7 @@ export async function collect() {
     if (/docker/i.test(listener.name) && published.has(listener.port)) continue;
     if (!project) { apps.push(listener); continue; }
     const group = projects.get(project.root) ?? { name: path.basename(project.root), root: shorten(project.root), ports: [] };
-    group.ports.push({ ...listener, dir: shorten(project.dir), branch: project.branch, worktree: project.worktree, orphan: Boolean(project.orphan) });
+    group.ports.push({ ...listener, dir: shorten(project.dir), sub: project.sub, branch: project.branch, worktree: project.worktree, orphan: Boolean(project.orphan) });
     projects.set(project.root, group);
   }
   return {
